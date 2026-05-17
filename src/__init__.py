@@ -285,7 +285,7 @@ def exception_info():
 # PDF names must not contain these characters:
 INVALID_NAME_CHARS = set(string.whitespace + "()<>[]{}/%" + chr(0))
 
-def get_env_bool( name, default):
+def get_env_bool( name, default, verbose=True):
     '''
     Returns `True`, `False` or `default` depending on whether $<name> is '1',
     '0' or unset. Otherwise assert-fails.
@@ -299,11 +299,11 @@ def get_env_bool( name, default):
         ret = False
     else:
         assert 0, f'Unrecognised value for {name}: {v!r}'
-    if ret != default:
+    if ret != default and verbose:
         log(f'Using non-default setting from {name}: {v!r}')
     return ret
 
-def get_env_int( name, default):
+def get_env_int( name, default, verbose=True):
     '''
     Returns `True`, `False` or `default` depending on whether $<name> is '1',
     '0' or unset. Otherwise assert-fails.
@@ -313,7 +313,7 @@ def get_env_int( name, default):
         ret = default
     else:
         ret = int(v)
-    if ret != default:
+    if ret != default and verbose:
         log(f'Using non-default setting from {name}: {v}')
     return ret
 
@@ -324,7 +324,7 @@ g_exceptions_verbose = get_env_int( 'PYMUPDF_EXCEPTIONS_VERBOSE', 1)
 # $PYMUPDF_USE_EXTRA overrides whether to use optimised C fns in `extra`.
 #
 g_use_extra = get_env_bool( 'PYMUPDF_USE_EXTRA', True)
-
+PYMUPDF_THREAD_SAFE = get_env_bool( 'PYMUPDF_THREAD_SAFE', default=False, verbose=0)
 
 # Global switches
 #
@@ -418,7 +418,16 @@ else:
         import mupdf
     if hasattr(mupdf, 'internal_check_ndebug'):
         mupdf.internal_check_ndebug()
-    mupdf.reinit_singlethreaded()
+    
+    if PYMUPDF_THREAD_SAFE:
+        pass
+        #print('### {PYMUPDF_THREAD_SAFE=}', file=sys.stderr)
+    else:
+        mupdf.reinit_singlethreaded()
+
+
+def thread_safe():
+    return PYMUPDF_THREAD_SAFE
 
 def _int_rc(text):
     '''
@@ -9826,6 +9835,7 @@ def _make_PdfFilterOptions(
                         transform,
                         options,
                         self.sopts.internal(),
+                        #**(dict(fzlocked=True) if PYMUPDF_THREAD_SAFE else dict()), # Avoid deadlock.
                         )
 
         factory = Factory()
