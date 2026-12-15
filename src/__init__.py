@@ -419,9 +419,13 @@ else:
     if hasattr(mupdf, 'internal_check_ndebug'):
         mupdf.internal_check_ndebug()
     
+    from . import _build
     if PYMUPDF_THREAD_SAFE:
         pass
         #print('### {PYMUPDF_THREAD_SAFE=}', file=sys.stderr)
+    elif _build.thread_safe:
+        pass
+        #print(f'### {_build.thread_safe=}, not calling mupdf.reinit_singlethreaded().')
     else:
         mupdf.reinit_singlethreaded()
 
