@@ -161,6 +161,14 @@ Environmental variables:
     PYMUPDF_SETUP_REQUIRE_LAYOUT_4LLM
         If '0', we do not depend on empty pymupdf_layout/pymupdf4llm packages.
     
+    PYMUPDF_SETUP_THREAD_SAFE
+        Experimental. If '1', we build thread-safe MuPDF.
+        
+        As of 2026-05-20:
+        * We don't attempt to make pymupdf code thread-safe.
+        * PYMUPDF_THREAD_SAFE=1 must be set at runtime to ensure each thread
+          has its own mupdf context.
+
     PYMUPDF_SETUP_URL_WHEEL
         If set, we use an existing wheel instead of building a new wheel.
         
@@ -261,6 +269,7 @@ log(f'{PYMUPDF_SETUP_DUMMY=}')
 
 PYMUPDF_SETUP_SWIG = os.environ.get('PYMUPDF_SETUP_SWIG')
 PYMUPDF_SETUP_FAKE_NOGIL = os.environ.get('PYMUPDF_SETUP_FAKE_NOGIL')
+PYMUPDF_SETUP_THREAD_SAFE = os.environ.get('PYMUPDF_SETUP_THREAD_SAFE')
 
 PYMUPDF_SETUP_MUPDF_VS_UPGRADE = os.environ.get('PYMUPDF_SETUP_MUPDF_VS_UPGRADE')
 
@@ -597,6 +606,7 @@ def build():
                     PYMUPDF_SETUP_MUPDF_REFCHECK_IF,
                     PYMUPDF_SETUP_MUPDF_TRACE_IF,
                     PYMUPDF_SETUP_FAKE_NOGIL,
+                    PYMUPDF_SETUP_THREAD_SAFE,
                     )
         else:
             mupdf_build_dir = build_mupdf_unix(
@@ -608,6 +618,7 @@ def build():
                     PYMUPDF_SETUP_MUPDF_TRACE_IF,
                     PYMUPDF_SETUP_SWIG,
                     PYMUPDF_SETUP_FAKE_NOGIL,
+                    PYMUPDF_SETUP_THREAD_SAFE,
                     )
         log( f'build(): mupdf_build_dir={mupdf_build_dir!r}')
         if mupdf_local:
@@ -999,6 +1010,7 @@ def build_mupdf_windows(
         PYMUPDF_SETUP_MUPDF_REFCHECK_IF,
         PYMUPDF_SETUP_MUPDF_TRACE_IF,
         PYMUPDF_SETUP_FAKE_NOGIL,
+        PYMUPDF_SETUP_THREAD_SAFE,
         ):
     
     assert mupdf_local
@@ -1031,6 +1043,8 @@ def build_mupdf_windows(
                     f.write(text)
                 os.utime(mupdf_config_h, (st.st_atime, st.st_mtime))
     
+    if PYMUPDF_SETUP_THREAD_SAFE == '1':
+        build_prefix += 'locking-'
     if g_py_limited_api:
         windows_build_tail += f'-Py_LIMITED_API_{pipcl.current_py_limited_api()}'
     if PYMUPDF_SETUP_FAKE_NOGIL == '1':
@@ -1114,6 +1128,7 @@ def build_mupdf_unix(
         PYMUPDF_SETUP_MUPDF_TRACE_IF,
         PYMUPDF_SETUP_SWIG,
         PYMUPDF_SETUP_FAKE_NOGIL,
+        PYMUPDF_SETUP_THREAD_SAFE,
         ):
     '''
     Builds MuPDF.
@@ -1207,6 +1222,8 @@ def build_mupdf_unix(
     if build_prefix_extra:
         build_prefix += f'{build_prefix_extra}-'
     build_prefix += 'shared-'
+    if PYMUPDF_SETUP_THREAD_SAFE == '1':
+        build_prefix += 'locking-'
     if msys2():
         # Error in mupdf/scripts/tesseract/endianness.h:
         # #error "I don't know what architecture this is!"
