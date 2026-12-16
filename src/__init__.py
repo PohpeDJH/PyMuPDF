@@ -24,6 +24,7 @@ import random
 import re
 import string
 import sys
+import sysconfig
 import tarfile
 import time
 import typing
@@ -344,7 +345,6 @@ g_exceptions_verbose = get_env_int( 'PYMUPDF_EXCEPTIONS_VERBOSE', 1)
 # $PYMUPDF_USE_EXTRA overrides whether to use optimised C fns in `extra`.
 #
 g_use_extra = get_env_bool( 'PYMUPDF_USE_EXTRA', True)
-PYMUPDF_THREAD_SAFE = get_env_bool( 'PYMUPDF_THREAD_SAFE', default=False, verbose=0)
 
 # Global switches
 #
@@ -440,18 +440,16 @@ else:
         mupdf.internal_check_ndebug()
     
     from . import _build
-    if PYMUPDF_THREAD_SAFE:
-        pass
-        #print('### {PYMUPDF_THREAD_SAFE=}', file=sys.stderr)
-    elif _build.thread_safe:
-        pass
-        #print(f'### {_build.thread_safe=}, not calling mupdf.reinit_singlethreaded().')
+    
+    # If 1, python is a free-thread build. But the gil might have been disabled.
+    Py_GIL_DISABLED = sysconfig.get_config_var('Py_GIL_DISABLED')
+    
+    if _build.thread_safe and Py_GIL_DISABLED == 1 and not sys._is_gil_enabled():
+        print(f'### Not calling mupdf.reinit_singlethreaded()')
     else:
+        print(f'### Calling mupdf.reinit_singlethreaded()')
         mupdf.reinit_singlethreaded()
 
-
-def thread_safe():
-    return PYMUPDF_THREAD_SAFE
 
 def _int_rc(text):
     '''
