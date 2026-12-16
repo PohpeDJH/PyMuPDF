@@ -162,10 +162,14 @@ Environmental variables:
         If '0', we do not depend on empty pymupdf_layout/pymupdf4llm packages.
     
     PYMUPDF_SETUP_THREAD_SAFE
-        Experimental. If '1', we build thread-safe MuPDF.
-        
-        As of 2026-12-15:
-        * We don't attempt to make pymupdf code thread-safe.
+        Experimental. If '1':
+        * We require that we are being built with free-thread Python.
+        * We build thread-safe MuPDF.
+        * We do not call mupdf.reinit_singlethreaded() on startup,
+          so each pymupdf thread will have its own fz_context.
+        * By default we do not build for the limited api,
+          because it is not supported by free threading python.
+        * As of 2026-12-15, we don't attempt to make pymupdf code thread-safe.
 
     PYMUPDF_SETUP_URL_WHEEL
         If set, we use an existing wheel instead of building a new wheel.
@@ -257,7 +261,6 @@ g_root = os.path.abspath( f'{__file__}/..')
 PYMUPDF_SETUP_PY_LIMITED_API = os.environ.get('PYMUPDF_SETUP_PY_LIMITED_API')
 assert PYMUPDF_SETUP_PY_LIMITED_API in (None, '', '0', '1'), \
         f'Should be "", "0", "1" or undefined: {PYMUPDF_SETUP_PY_LIMITED_API=}.'
-g_py_limited_api = (PYMUPDF_SETUP_PY_LIMITED_API != '0')
 
 PYMUPDF_SETUP_URL_WHEEL =  os.environ.get('PYMUPDF_SETUP_URL_WHEEL')
 log(f'{PYMUPDF_SETUP_URL_WHEEL=}')
@@ -275,6 +278,22 @@ PYMUPDF_SETUP_PATH_LAYOUT = os.environ.get('PYMUPDF_SETUP_PATH_LAYOUT')
 PYMUPDF_SETUP_PATH_4LLM = os.environ.get('PYMUPDF_SETUP_PATH_4LLM')
 
 PYMUPDF_SETUP_REQUIRE_LAYOUT_4LLM = os.environ.get('PYMUPDF_SETUP_REQUIRE_LAYOUT_4LLM')
+
+
+if PYMUPDF_SETUP_THREAD_SAFE == '1':
+    Py_GIL_DISABLED = sysconfig.get_config_var('Py_GIL_DISABLED')
+    assert Py_GIL_DISABLED == 1, (
+            f'{PYMUPDF_SETUP_THREAD_SAFE=} but thread-safe build requires free-thread python and {Py_GIL_DISABLED=}.'
+            )
+
+if PYMUPDF_SETUP_PY_LIMITED_API is None:
+    if PYMUPDF_SETUP_THREAD_SAFE == '1':
+        # 2026-12-15: Python has no support for limited api and free threads.
+        g_py_limited_api = False
+    else:
+        g_py_limited_api = True
+else:
+    g_py_limited_api = (PYMUPDF_SETUP_PY_LIMITED_API != '0')
 
 
 # PyMuPDF version.
