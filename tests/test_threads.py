@@ -143,7 +143,36 @@ def test_threads_stress():
 
 
 def test_threaded_performance():
+    '''
+    Tests multi-thread performance.
     
+    2026-12-15 Example timings:
+    
+    With python3.15t on linux:
+    
+        thread-safe build:
+    
+            test_threaded_performance(): num_threads=1: t=15.166756391525269
+            test_threaded_performance(): num_threads=2: t=9.908852338790894
+            test_threaded_performance(): num_threads=4: t=11.208652973175049
+            test_threaded_performance(): num_threads=8: t=11.034123659133911
+            test_threaded_performance(): num_threads=16: t=11.552119970321655
+    
+        Non-free-thread pymupdf_lite from pypi:
+    
+            test_threaded_performance(): num_threads=1: t=14.89270281791687
+            test_threaded_performance(): num_threads=2: t=17.470489025115967
+            test_threaded_performance(): num_threads=4: t=17.24064588546753
+            test_threaded_performance(): num_threads=8: t=17.009096384048462
+            test_threaded_performance(): num_threads=16: t=16.82284665107727
+    
+        However there were various warnings and errors with thread-safe build:
+        
+            warning: openjpeg warning: Found a misplaced 'cmap' box outside jp2h box
+            warning: JPX numcomps (1) doesn't match color_space (4)
+            syntax error: Failed to read JPX header
+            warning: encountered syntax errors; page may not be correct
+    '''
     print()
     if os.environ.get('PYODIDE_ROOT'):
         print('test_threads_stress(): not running on Pyodide - cannot create threads.')
@@ -201,6 +230,94 @@ def test_threaded_performance():
     t = time.time() - t
     
     print(f'test_threaded_performance(): {t}')
+    
+    # Ignore any warnings, which can occur for some pages in the documents.
+    wt = pymupdf.TOOLS.mupdf_warnings()
+    
+
+def test_threaded_warnings():
+    '''
+    '''
+    print()
+    if os.environ.get('PYODIDE_ROOT'):
+        print('test_threads_stress(): not running on Pyodide - cannot create threads.')
+        return
+    paths = [
+            os.path.normpath(f'{__file__}/../../tests/resources/test_3594.pdf'),
+            os.path.normpath(f'{__file__}/../../tests/resources/test_3789.pdf'),
+            os.path.normpath(f'{__file__}/../../tests/resources/test_3705.pdf'),
+            os.path.normpath(f'{__file__}/../../tests/resources/test_3806.pdf'),
+            os.path.normpath(f'{__file__}/../../tests/resources/test_2871.pdf'),
+            os.path.normpath(f'{__file__}/../../tests/resources/test_4147.pdf'),
+            os.path.normpath(f'{__file__}/../../tests/resources/test_3725.pdf'),
+            os.path.normpath(f'{__file__}/../../tests/resources/test_4026.pdf'),
+            os.path.normpath(f'{__file__}/../../tests/resources/test_2904.pdf'),
+            ]
+    
+    verbose = 0
+    
+    log(f'{pymupdf.mupdf.internal_context_get().master=} {hex(pymupdf.mupdf.internal_context_get_value())=}')
+    def threadfn(prefix, queue_to_threads):
+        while 1:
+            path = queue_to_threads.get()
+            if verbose:
+                log(f'{prefix}{pymupdf.mupdf.internal_context_get().master=} {hex(pymupdf.mupdf.internal_context_get_value())=}')
+                log(f'{prefix}Processing: {path}')
+            t = time.time()
+            if path is None:
+                break
+            document = pymupdf.open(path)
+            for page in document:
+                for _ in range(10):
+                    text = page.get_text('text')
+            t = time.time() - t
+            if verbose:
+                log(f'{prefix}Finished processing {t=}: {path}')
+        
+    queue_to_threads = queue.Queue()
+    
+    results = dict()
+    # We deliberately duplicate the first run to avoid startup costs.
+    for num_threads in (
+            0,
+            1,
+            2,
+            ):
+        log(f'\n======== {num_threads=}\n')
+        results[num_threads] = dict()
+        for path_i, path in enumerate(paths):
+            log(f'\n---- {num_threads=} {path_i=} {path=}\n')
+            
+            threads = list()
+
+            for i in range(num_threads):
+                thread = threading.Thread(target=threadfn, args=(f'{i+1}/{num_threads}: ', queue_to_threads,), daemon=1)
+                threads.append(thread)
+                thread.start()
+
+            t = time.time()
+
+            for path in 4 * [path]:
+                queue_to_threads.put(path)
+
+            if num_threads:
+                for _ in threads:
+                    queue_to_threads.put(None)
+
+                for thread in threads:
+                    thread.join()
+            else:
+                queue_to_threads.put(None)
+                threadfn('0/0', queue_to_threads)
+
+            t = time.time() - t
+            results[num_threads][path_i] = t
+    
+    log('\n========\n')
+    log(f'test_threaded_performance():')
+    for num_threads in sorted(results.keys()):
+        t = results[num_threads]
+        log(f'test_threaded_performance(): {num_threads=}: {t=}')
     
     # Ignore any warnings, which can occur for some pages in the documents.
     wt = pymupdf.TOOLS.mupdf_warnings()
