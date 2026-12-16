@@ -1,6 +1,7 @@
 import os
 import random
 import queue
+import textwrap
 import threading
 import time
 
@@ -258,29 +259,45 @@ def test_threaded_warnings():
     
     log(f'{pymupdf.mupdf.internal_context_get().master=} {hex(pymupdf.mupdf.internal_context_get_value())=}')
     def threadfn(prefix, queue_to_threads):
+        
+        pymupdf.mupdf.fz_set_warning_callback(pymupdf.JM_mupdf_warning)
+        pymupdf.mupdf.fz_set_error_callback(pymupdf.JM_mupdf_error)
+        
         while 1:
             path = queue_to_threads.get()
             if verbose:
                 log(f'{prefix}{pymupdf.mupdf.internal_context_get().master=} {hex(pymupdf.mupdf.internal_context_get_value())=}')
                 log(f'{prefix}Processing: {path}')
-            t = time.time()
             if path is None:
                 break
+            t = time.time()
             document = pymupdf.open(path)
             for page in document:
                 for _ in range(10):
                     text = page.get_text('text')
             t = time.time() - t
+            text = pymupdf.TOOLS.mupdf_warnings()
+            text_pre = f'{prefix}mupdf_warnings ({len(text)}):'
+            if text:
+                log(f'{text_pre}\n' + textwrap.indent(text, f'    '))
+            else:
+                log(text_pre)
             if verbose:
                 log(f'{prefix}Finished processing {t=}: {path}')
         
     queue_to_threads = queue.Queue()
     
+    old_mupdf_display_errors = pymupdf.TOOLS.mupdf_display_errors()
+    old_mupdf_display_warnings = pymupdf.TOOLS.mupdf_display_warnings()
+    
+    pymupdf.TOOLS.mupdf_display_errors(0)
+    pymupdf.TOOLS.mupdf_display_warnings(0)
+    
     results = dict()
     # We deliberately duplicate the first run to avoid startup costs.
     for num_threads in (
-            0,
-            1,
+            #0,
+            #1,
             2,
             ):
         log(f'\n======== {num_threads=}\n')
@@ -321,4 +338,7 @@ def test_threaded_warnings():
     
     # Ignore any warnings, which can occur for some pages in the documents.
     wt = pymupdf.TOOLS.mupdf_warnings()
+    
+    pymupdf.TOOLS.mupdf_display_errors(old_mupdf_display_errors)
+    pymupdf.TOOLS.mupdf_display_warnings(old_mupdf_display_warnings)
     

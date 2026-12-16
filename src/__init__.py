@@ -26,6 +26,7 @@ import string
 import sys
 import sysconfig
 import tarfile
+import threading
 import time
 import typing
 import warnings
@@ -21943,19 +21944,24 @@ def JM_merge_resources( page, temp_res):
     return (max_alp, max_fonts) # next available numbers
 
 
+_JM_mutex = threading.Lock()
+
+
 def JM_mupdf_warning( text):
     '''
     redirect MuPDF warnings
     '''
-    JM_mupdf_warnings_store.append(text)
-    if JM_mupdf_show_warnings:
-        message(f'MuPDF warning: {text}')
+    with _JM_mutex:
+        JM_mupdf_warnings_store.append(text)
+        if JM_mupdf_show_warnings:
+            message(f'MuPDF warning: {text}')
 
 
 def JM_mupdf_error( text):
-    JM_mupdf_warnings_store.append(text)
-    if JM_mupdf_show_errors:
-        message(f'MuPDF error: {text}\n')
+    with _JM_mutex:
+        JM_mupdf_warnings_store.append(text)
+        if JM_mupdf_show_errors:
+            message(f'MuPDF error: {text}\n')
 
 
 def JM_new_bbox_device(rc, inc_layers):
@@ -22985,6 +22991,7 @@ def message_warning(text):
     '''
     Generate a warning.
     '''
+    exception_info()
     message(f'warning: {text}')
 
 
